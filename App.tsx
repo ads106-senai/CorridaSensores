@@ -1,17 +1,28 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import HostView from './components/HostView';
 import PlayerView from './components/PlayerView';
 import { Monitor, Smartphone } from 'lucide-react';
 
 const App: React.FC = () => {
   const [role, setRole] = useState<'none' | 'host' | 'player'>('none');
+  const [initialRoomId, setInitialRoomId] = useState<string>('');
+
+  useEffect(() => {
+    // Check for room parameter in URL
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    if (roomParam) {
+      setInitialRoomId(roomParam);
+      setRole('player');
+    }
+  }, []);
 
   if (role === 'host') {
     return <HostView onBack={() => setRole('none')} />;
   }
 
   if (role === 'player') {
-    return <PlayerView onBack={() => setRole('none')} />;
+    return <PlayerView onBack={() => setRole('none')} initialRoomId={initialRoomId} />;
   }
 
   return (
@@ -52,8 +63,7 @@ const App: React.FC = () => {
         </div>
 
         <div className="mt-16 text-slate-600 text-sm">
-           Abra o servidor em uma aba e jogadores em outras abas (ou dispositivos na mesma rede local se configurar IP).
-           <br/>Para este demo, use abas diferentes no mesmo navegador.
+           Hospedado na Vercel? Compartilhe o link da sala gerado pelo servidor para conectar jogadores remotos.
         </div>
       </div>
     </div>

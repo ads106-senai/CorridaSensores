@@ -3,18 +3,24 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { CarType, GameEvent, Question, Player, GameState } from '../types';
 import { CAR_TYPES_DATA } from '../constants';
 import { sendEvent, initComms } from '../services/comms';
-import { CheckCircle, XCircle, Timer, AlertTriangle } from 'lucide-react';
+import { CheckCircle, XCircle, Timer, AlertTriangle, Radio } from 'lucide-react';
 
 interface PlayerViewProps {
   onBack: () => void;
+  initialRoomId?: string;
 }
 
-const PlayerView: React.FC<PlayerViewProps> = ({ onBack }) => {
+const PlayerView: React.FC<PlayerViewProps> = ({ onBack, initialRoomId }) => {
   const [gameState, setGameState] = useState<GameState>('lobby');
   const [playerName, setPlayerName] = useState('');
   const [selectedCar, setSelectedCar] = useState<CarType>(CarType.HATCH);
   const [joined, setJoined] = useState(false);
   const [questions, setQuestions] = useState<Question[]>([]);
+  
+  // Connection State
+  const [isConnected, setIsConnected] = useState(false);
+  const [roomCode, setRoomCode] = useState(initialRoomId || '');
+  const [connectionError, setConnectionError] = useState('');
   
   // Game Play State
   const [currentQIndex, setCurrentQIndex] = useState(0);
@@ -29,21 +35,35 @@ const PlayerView: React.FC<PlayerViewProps> = ({ onBack }) => {
   const [questionQueue, setQuestionQueue] = useState<number[]>([]);
 
   // Refs
-  // Fix: Use ReturnType<typeof setInterval> instead of NodeJS.Timeout to avoid namespace errors
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    initComms((event: GameEvent) => {
-      if (event.type === 'START_GAME') {
-        setQuestions(event.payload.questions);
-        // Initialize queue: [0, 1, 2, ... 14]
-        const initialQueue = event.payload.questions.map((_: any, i: number) => i);
-        setQuestionQueue(initialQueue);
-        setGameState('racing');
-        startQuestion(initialQueue[0]);
-      }
-    });
-  }, []);
+    // If we have an initial room ID, try connecting automatically
+    if (initialRoomId) {
+      handleConnect(initialRoomId);
+    }
+  }, [initialRoomId]);
+
+  const handleConnect = async (code: string) => {
+    if (!code) return;
+    setConnectionError('');
+    try {
+      await initComms('player', (event: GameEvent) => {
+        if (event.type === 'START_GAME') {
+          setQuestions(event.payload.questions);
+          // Initialize queue: [0, 1, 2, ... 14]
+          const initialQueue = event.payload.questions.map((_: any, i: number) => i);
+          setQuestionQueue(initialQueue);
+          setGameState('racing');
+          startQuestion(initialQueue[0]);
+        }
+      }, code);
+      setIsConnected(true);
+    } catch (err) {
+      console.error(err);
+      setConnectionError('Não foi possível conectar à sala. Verifique o código.');
+    }
+  };
 
   const handleJoin = () => {
     if (!playerName.trim()) return;
@@ -146,10 +166,58 @@ const PlayerView: React.FC<PlayerViewProps> = ({ onBack }) => {
     }
   };
 
+  // 1. Connection Screen
+  if (!isConnected) {
+    return (
+      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4">
+        <div className="max-w-md w-full glass-panel p-6 rounded-2xl shadow-2xl">
+          <h2 className="text-3xl text-center text-yellow-400 mb-6 race-font">Conectar à Corrida</h2>
+          
+          <div className="space-y-4">
+            <div>
+              <label className="block text-slate-300 mb-2">Código da Sala</label>
+              <div className="relative">
+                <Radio className="absolute left-3 top-3.5 w-5 h-5 text-slate-500" />
+                <input 
+                  type="text" 
+                  className="w-full bg-slate-800 border border-slate-600 rounded-lg py-3 pl-10 pr-4 text-white font-mono uppercase tracking-widest focus:ring-2 focus:ring-yellow-500 outline-none"
+                  placeholder="ABCD"
+                  value={roomCode}
+                  onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+                  maxLength={4}
+                />
+              </div>
+            </div>
+
+            {connectionError && (
+              <div className="text-red-400 text-sm bg-red-900/20 p-2 rounded flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4" /> {connectionError}
+              </div>
+            )}
+
+            <button 
+              onClick={() => handleConnect(roomCode)}
+              disabled={roomCode.length !== 4}
+              className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl shadow-lg disabled:opacity-50 transition-all"
+            >
+              CONECTAR
+            </button>
+            <button onClick={onBack} className="w-full text-slate-500 text-sm hover:text-white">Voltar ao Menu</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. Player Join Screen (After Connected)
   if (!joined) {
     return (
       <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4">
         <div className="max-w-md w-full glass-panel p-6 rounded-2xl shadow-2xl">
+          <div className="flex items-center justify-center space-x-2 mb-2 text-green-400 text-sm">
+             <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse"></div>
+             <span>Conectado à sala {roomCode}</span>
+          </div>
           <h2 className="text-3xl text-center text-yellow-400 mb-6 race-font">Inscrição Piloto</h2>
           
           <div className="space-y-4">
@@ -191,13 +259,14 @@ const PlayerView: React.FC<PlayerViewProps> = ({ onBack }) => {
             >
               ENTRAR NA CORRIDA
             </button>
-            <button onClick={onBack} className="w-full text-slate-500 text-sm hover:text-white">Voltar ao Menu</button>
+            <button onClick={onBack} className="w-full text-slate-500 text-sm hover:text-white">Voltar</button>
           </div>
         </div>
       </div>
     );
   }
 
+  // 3. Lobby (Waiting for Host)
   if (gameState === 'lobby') {
     return (
       <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-6 text-center">
@@ -207,12 +276,13 @@ const PlayerView: React.FC<PlayerViewProps> = ({ onBack }) => {
         <h2 className="text-4xl text-white font-bold mb-4 race-font">Aguardando Largada...</h2>
         <p className="text-slate-400 text-xl">Prepare-se, {playerName}!</p>
         <div className="mt-8 p-4 bg-slate-800 rounded-lg">
-          <p className="text-sm text-slate-500">Olhe para a tela principal para ver a pista.</p>
+          <p className="text-sm text-slate-500">Olhe para o telão principal.</p>
         </div>
       </div>
     );
   }
 
+  // 4. Podium (Finished)
   if (gameState === 'podium') {
     return (
       <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-6 text-center">
@@ -224,6 +294,7 @@ const PlayerView: React.FC<PlayerViewProps> = ({ onBack }) => {
     );
   }
 
+  // 5. Active Game (Questions)
   const currentQ = questions[currentQIndex];
 
   return (

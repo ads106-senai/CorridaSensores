@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { GameEvent, Player, Question, GameState } from '../types';
 import { DEFAULT_QUESTIONS, CAR_COLORS } from '../constants';
 import { initComms, sendEvent } from '../services/comms';
-import { Play, Users, Trophy, Lock, Key, AlertTriangle } from 'lucide-react';
+import { Play, Users, Trophy, Lock, Key, AlertTriangle, Share2 } from 'lucide-react';
 
 interface HostViewProps {
   onBack: () => void;
@@ -19,28 +19,37 @@ const HostView: React.FC<HostViewProps> = ({ onBack }) => {
   const [players, setPlayers] = useState<Player[]>([]);
   const [gameState, setGameState] = useState<GameState>('lobby');
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [roomCode, setRoomCode] = useState<string>('');
+  const [joinUrl, setJoinUrl] = useState<string>('');
 
   useEffect(() => {
-    initComms((event: GameEvent) => {
-      if (event.type === 'JOIN') {
-        const newPlayer: Player = event.payload;
-        setPlayers((prev) => {
-            if (prev.find(p => p.name === newPlayer.name)) return prev;
-            return [...prev, { ...newPlayer, color: CAR_COLORS[prev.length % CAR_COLORS.length] }];
-        });
-      } else if (event.type === 'LAP_COMPLETE') {
-        const { playerId, time } = event.payload;
-        handlePlayerLap(playerId, time);
-      } else if (event.type === 'LAP_DNF') {
-         // Could play a crash sound or show a visual indicator
-      }
-    });
-  }, []);
+    if (isAuthenticated) {
+      // Initialize Host Comms
+      initComms('host', (event: GameEvent) => {
+        if (event.type === 'JOIN') {
+          const newPlayer: Player = event.payload;
+          setPlayers((prev) => {
+              if (prev.find(p => p.name === newPlayer.name)) return prev;
+              return [...prev, { ...newPlayer, color: CAR_COLORS[prev.length % CAR_COLORS.length] }];
+          });
+        } else if (event.type === 'LAP_COMPLETE') {
+          const { playerId, time } = event.payload;
+          handlePlayerLap(playerId, time);
+        } else if (event.type === 'LAP_DNF') {
+           // Could play a crash sound or show a visual indicator
+        }
+      }).then((code) => {
+        setRoomCode(code);
+        // Use the current origin (e.g., https://corrida-sensores.vercel.app)
+        const url = `${window.location.origin}/?room=${code}`;
+        setJoinUrl(url);
+      });
+    }
+  }, [isAuthenticated]);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     if (passwordInput === 'senai') {
-      // Carregar perguntas diretamente do arquivo constants (sem criptografia)
       setQuestions(DEFAULT_QUESTIONS);
       setIsAuthenticated(true);
     } else {
@@ -136,42 +145,74 @@ const HostView: React.FC<HostViewProps> = ({ onBack }) => {
         {/* LOBBY STATE */}
         {gameState === 'lobby' && (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-8">
-             <div className="glass-panel max-w-4xl w-full p-8 rounded-3xl shadow-2xl border-t-4 border-yellow-500">
-                <div className="flex justify-between items-start mb-8">
-                    <div>
-                        <h2 className="text-4xl font-bold mb-2 race-font">Grid de Largada</h2>
-                        <p className="text-slate-400">Aguardando jogadores conectarem...</p>
-                        <p className="text-xs text-slate-500 mt-1">Abra este site em outras abas para entrar como Jogador.</p>
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8 max-h-[400px] overflow-y-auto">
-                    {players.map((p) => (
-                        <div key={p.id} className="bg-slate-800/50 p-4 rounded-xl border border-slate-700 flex items-center space-x-3">
-                            <div className="w-3 h-12 rounded-full" style={{ backgroundColor: p.color }}></div>
-                            <div>
-                                <div className="font-bold text-lg truncate">{p.name}</div>
-                                <div className="text-xs text-slate-400 uppercase">{p.carType}</div>
+             <div className="glass-panel max-w-5xl w-full p-8 rounded-3xl shadow-2xl border-t-4 border-yellow-500 flex flex-col md:flex-row gap-8">
+                
+                {/* Left Side: Join Info */}
+                <div className="md:w-1/3 flex flex-col items-center justify-center border-r border-slate-700 pr-8">
+                    <h3 className="text-slate-400 uppercase tracking-widest text-sm font-bold mb-4">Entre na Corrida</h3>
+                    {roomCode ? (
+                        <>
+                            <div className="bg-white p-2 rounded-lg mb-4">
+                                {/* Use a simple public API for QR Code generation to avoid heavy libs */}
+                                <img 
+                                    src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(joinUrl)}`} 
+                                    alt="QR Code" 
+                                    className="w-40 h-40"
+                                />
                             </div>
-                        </div>
-                    ))}
-                    {players.length === 0 && (
-                        <div className="col-span-full text-center py-12 text-slate-600 italic">
-                            Nenhum piloto conectado ainda.
+                            <div className="text-center mb-6">
+                                <p className="text-slate-500 text-sm mb-1">Código da Sala</p>
+                                <p className="text-4xl font-mono font-bold text-yellow-500 tracking-wider">{roomCode}</p>
+                            </div>
+                            <div className="text-center text-xs text-slate-600 break-all bg-slate-800 p-2 rounded w-full">
+                                {joinUrl}
+                            </div>
+                        </>
+                    ) : (
+                        <div className="flex items-center justify-center h-40">
+                             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-yellow-500"></div>
                         </div>
                     )}
                 </div>
 
-                <button 
-                    onClick={handleStartGame}
-                    disabled={players.length === 0}
-                    className="w-full bg-gradient-to-r from-green-600 to-green-500 hover:from-green-500 hover:to-green-400 text-white font-bold text-2xl py-6 rounded-xl shadow-lg transform transition-all active:scale-95 disabled:opacity-50 disabled:grayscale"
-                >
-                    <div className="flex justify-center items-center space-x-3">
-                        <Play className="w-8 h-8 fill-current" />
-                        <span>INICIAR CORRIDA</span>
+                {/* Right Side: Player List */}
+                <div className="md:w-2/3 flex flex-col">
+                    <div className="flex justify-between items-start mb-6">
+                        <div>
+                            <h2 className="text-4xl font-bold mb-2 race-font">Grid de Largada</h2>
+                            <p className="text-slate-400">Aguardando pilotos...</p>
+                        </div>
                     </div>
-                </button>
+
+                    <div className="grid grid-cols-2 gap-3 mb-6 flex-1 overflow-y-auto min-h-[200px] content-start">
+                        {players.map((p) => (
+                            <div key={p.id} className="bg-slate-800/50 p-3 rounded-xl border border-slate-700 flex items-center space-x-3">
+                                <div className="w-2 h-10 rounded-full" style={{ backgroundColor: p.color }}></div>
+                                <div className="min-w-0">
+                                    <div className="font-bold text-base truncate">{p.name}</div>
+                                    <div className="text-xs text-slate-400 uppercase">{p.carType}</div>
+                                </div>
+                            </div>
+                        ))}
+                        {players.length === 0 && (
+                            <div className="col-span-full flex flex-col items-center justify-center h-full text-slate-600 italic">
+                                <Share2 className="w-8 h-8 mb-2 opacity-50" />
+                                <p>Escaneie o QR Code para entrar</p>
+                            </div>
+                        )}
+                    </div>
+
+                    <button 
+                        onClick={handleStartGame}
+                        disabled={players.length === 0}
+                        className="w-full bg-gradient-to-r from-green-600 to-green-500 hover:from-green-500 hover:to-green-400 text-white font-bold text-2xl py-5 rounded-xl shadow-lg transform transition-all active:scale-95 disabled:opacity-50 disabled:grayscale"
+                    >
+                        <div className="flex justify-center items-center space-x-3">
+                            <Play className="w-8 h-8 fill-current" />
+                            <span>INICIAR CORRIDA</span>
+                        </div>
+                    </button>
+                </div>
              </div>
           </div>
         )}

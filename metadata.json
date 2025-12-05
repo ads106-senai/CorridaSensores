@@ -1,0 +1,5 @@
+{
+  "name": "Corrida dos Sensores",
+  "description": "A multiplayer educational racing game about industrial sensors using React and Gemini. Features a host server view and multiple client player views.",
+  "requestFramePermissions": []
+}

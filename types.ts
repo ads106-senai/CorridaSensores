@@ -13,11 +13,11 @@ export interface Question {
 }
 
 export enum CarType {
-  HATCH = 'Fiat Argo',
-  SEDAN = 'Chevrolet Onix Plus',
-  SUV = 'Jeep Compass',
-  PICKUP = 'Fiat Strada',
-  LUXURY = 'Toyota Corolla'
+  HATCH = 'Hatch',
+  SEDAN = 'Sedan',
+  SUV = 'SUV',
+  PICKUP = 'Picape',
+  LUXURY = 'Luxo'
 }
 
 export interface Player {
